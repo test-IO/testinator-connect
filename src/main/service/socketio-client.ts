@@ -11,6 +11,7 @@ import {
 import { sessionManager } from './session-manager'
 import { getInstallationId } from '../config'
 import type { Logger } from './logger'
+import type { AccessHeaders, CloudflareAccess } from './cloudflare-access'
 import { reportMcpError } from '../airbrake'
 
 // After the final attempt fails, the machine stays disconnected until the user
@@ -73,12 +74,14 @@ function buildToolkitConfigs(
 export class SocketIOService {
   private socket: Socket | null = null
   private clientId: string
+  private accessAbort = new AbortController()
 
   constructor(
     private config: AppConfig,
     private allTools: ServerToolInfo[],
     private allResources: ServerResourceInfo[],
     private logger: Logger,
+    private access: CloudflareAccess,
     private onFatalDisconnect?: () => void,
   ) {
     this.clientId = getInstallationId()
@@ -96,14 +99,12 @@ export class SocketIOService {
     })
   }
 
-  connect(): void {
-    const { deployment_url, auth_token, ssl_verify } = this.config
+  connect(accessHeaders: AccessHeaders): void {
+    const { deployment_url, ssl_verify } = this.config
     const rejectUnauthorized = ssl_verify ?? false
 
     this.socket = io(deployment_url, {
-      extraHeaders: {
-        Authorization: `Bearer ${auth_token ?? ''}`,
-      },
+      extraHeaders: this.headers(accessHeaders),
       rejectUnauthorized,
       reconnection: true,
       reconnectionAttempts: RECONNECTION_ATTEMPTS,
@@ -154,6 +155,7 @@ socket.on('connect', async () => {
     socket.on('connect_error', (err: Error) => {
       this.logger.error(`Cannot reach ${deployment_url}: ${err.message}`)
       // Keep connecting: true — socket.io will retry automatically
+      this.refreshAccessHeaders(socket)
     })
 
     socket.on('reconnect_failed', () => {
@@ -368,8 +370,29 @@ const { server: requestedName, params, session_id } = data
   }
 
   disconnect(): void {
+    this.accessAbort.abort()
     this.socket?.disconnect()
     this.socket = null
+  }
+
+  private headers(accessHeaders: AccessHeaders): Record<string, string> {
+    return { Authorization: `Bearer ${this.config.auth_token ?? ''}`, ...accessHeaders }
+  }
+
+  // A Cloudflare Access token can expire while the machine is connected. Socket.IO reads the
+  // manager's options again on every reconnect attempt, so the next attempt carries a fresh token.
+  private refreshAccessHeaders(socket: Socket): void {
+    const { signal } = this.accessAbort
+    this.access
+      .headersFor(this.config.deployment_url, signal)
+      .then((accessHeaders) => {
+        socket.io.opts.extraHeaders = this.headers(accessHeaders)
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) {
+          this.logger.error(`Cloudflare Access sign-in failed: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      })
   }
 }
 
