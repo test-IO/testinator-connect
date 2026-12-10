@@ -12,6 +12,7 @@ import { initAirbrake, reportMcpError } from './airbrake'
 import { loadConfig, saveConfig, getConfigPath, getInstallationId } from './config'
 import { Logger } from './service/logger'
 import { ConnectService } from './service/connect-service'
+import { CloudflareAccess } from './service/cloudflare-access'
 import { sessionManager } from './service/session-manager'
 import { discoverServerTools } from './service/mcp-client'
 import { installBrowser, isBrowserInstalled } from './playwright'
@@ -46,7 +47,8 @@ let pendingDeepLink: DeepLinkConfigPayload | null = null
 
 // Module scope so deep-link handling can reach them too, not just the IPC layer.
 const logger = new Logger(() => mainWindow)
-const service = new ConnectService(logger)
+const access = new CloudflareAccess()
+const service = new ConnectService(logger, access)
 
 // Nothing awaits this — the OS handlers below are synchronous — so failures are
 // logged here rather than surfacing as an unhandled rejection.
@@ -119,7 +121,7 @@ async function quickConnect(payload: DeepLinkConfigPayload): Promise<DeepLinkCon
 async function redeemCode(payload: DeepLinkConfigPayload): Promise<string> {
   const response = await fetch(payload.exchangeUrl!, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await access.headersFor(payload.exchangeUrl!)) },
     body: JSON.stringify({
       code: payload.code,
       connect_app_id: getInstallationId(),

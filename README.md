@@ -34,6 +34,8 @@ Agentic QA connect-gateway (remote)
 
 The Electron main process owns the Socket.IO connection and all MCP client logic. The renderer (Svelte) communicates with the main process exclusively through a typed IPC bridge (`src/preload/index.ts` + `src/shared/ipc-types.ts`).
 
+When an installation sits behind Cloudflare Access, the app opens a sign-in window, keeps the session in the `persist:cloudflare-access` partition, and sends the resulting token as `cf-access-token` to the gateway and to the quick-connect exchange (`src/main/service/cloudflare-access.ts`).
+
 ---
 
 ## Project structure
