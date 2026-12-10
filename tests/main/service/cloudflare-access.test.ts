@@ -56,6 +56,17 @@ function answer(location?: string): Response {
   return location ? new Response(null, { status: 302, headers: { location } }) : new Response(null, { status: 200 })
 }
 
+function neverAnswers() {
+  return vi.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init.signal!
+        if (signal.aborted) reject(signal.reason)
+        signal.addEventListener('abort', () => reject(signal.reason))
+      }),
+  )
+}
+
 function setCookie(domain: string, value: string): void {
   fakes.cookies.emit('changed', {}, { name: 'CF_Authorization', value, domain }, 'explicit', false)
 }
@@ -77,6 +88,7 @@ describe('CloudflareAccess#headersFor', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('sends nothing to a deployment that is not behind Access', async () => {
@@ -90,6 +102,33 @@ describe('CloudflareAccess#headersFor', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))))
 
     expect(await access.headersFor(ORIGIN)).toEqual({})
+    expect(fakes.FakeWindow.instances).toHaveLength(0)
+  })
+
+  it('sends nothing when the deployment does not answer in time', async () => {
+    const clock = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(clock.signal)
+    const fetchMock = neverAnswers()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const headers = access.headersFor(ORIGIN)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    clock.abort(new DOMException('The operation timed out', 'TimeoutError'))
+
+    expect(await headers).toEqual({})
+    expect(fakes.FakeWindow.instances).toHaveLength(0)
+  })
+
+  it('stops waiting for the deployment when the caller aborts', async () => {
+    const fetchMock = neverAnswers()
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+
+    const headers = access.headersFor(ORIGIN, controller.signal)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    controller.abort()
+
+    await expect(headers).rejects.toThrow()
     expect(fakes.FakeWindow.instances).toHaveLength(0)
   })
 

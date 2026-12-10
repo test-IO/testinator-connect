@@ -6,6 +6,7 @@ const PARTITION = 'persist:cloudflare-access'
 const TOKEN_COOKIE = 'CF_Authorization'
 const TOKEN_HEADER = 'cf-access-token'
 const LOGIN_HOST_SUFFIX = '.cloudflareaccess.com'
+const CHECK_TIMEOUT_MS = 5000
 
 export class CloudflareAccess {
   private signIns = new Map<string, Promise<string>>()
@@ -13,9 +14,10 @@ export class CloudflareAccess {
   async headersFor(url: string, signal?: AbortSignal): Promise<AccessHeaders> {
     const origin = new URL(url).origin
     const stored = await this.storedToken(origin)
-    if (!(await asksForSignIn(origin, stored))) return stored ? { [TOKEN_HEADER]: stored } : {}
-
+    const signInNeeded = await asksForSignIn(origin, stored, signal)
     signal?.throwIfAborted()
+    if (!signInNeeded) return stored ? { [TOKEN_HEADER]: stored } : {}
+
     return { [TOKEN_HEADER]: await this.signIn(origin, signal) }
   }
 
@@ -38,11 +40,13 @@ export class CloudflareAccess {
   }
 }
 
-async function asksForSignIn(origin: string, token?: string): Promise<boolean> {
+async function asksForSignIn(origin: string, token: string | undefined, signal?: AbortSignal): Promise<boolean> {
+  const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS)
   try {
     const response = await fetch(`${origin}/`, {
       redirect: 'manual',
       headers: token ? { [TOKEN_HEADER]: token } : {},
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
     await response.body?.cancel()
     const location = response.headers.get('location')
@@ -53,8 +57,9 @@ async function asksForSignIn(origin: string, token?: string): Promise<boolean> {
       new URL(location, origin).hostname.endsWith(LOGIN_HOST_SUFFIX)
     )
   } catch {
-    // Cloudflare always answers, so an unreachable origin is not behind Access: a self-signed dev
-    // gateway fails here yet Socket.IO accepts it with ssl_verify off, and reports its own errors.
+    // Cloudflare answers at once, so an origin that is unreachable or too slow is not behind Access:
+    // a self-signed dev gateway fails here yet Socket.IO accepts it with ssl_verify off, and reports
+    // its own errors. A wrong guess costs one attempt, since a failed connect checks again.
     return false
   }
 }
