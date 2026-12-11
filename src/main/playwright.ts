@@ -59,18 +59,10 @@ const PLAYWRIGHT_DISABLED_FEATURES = [
   'msForceBrowserSignIn',
   'msEdgeUpdateLaunchServicesPreferredVersion',
 ]
-// Newer Chrome (158) still blocks http:// with HttpsUpgrades off (ERR_BLOCKED_BY_CLIENT)
-// until HTTPS-First mode is off too.
-const HTTPS_FIRST_FEATURES = [
-  'HttpsFirstBalancedMode',
-  'HttpsFirstBalancedModeAutoEnable',
-  'HttpsFirstModeV2ForEngagedSites',
-  'HttpsFirstModeV2ForTypicallySecureUsers',
-  'HttpsFirstModeIncognito',
-  'HttpsFirstModeV2',
-]
+// Chrome 158 still blocks http:// with HttpsUpgrades off (ERR_BLOCKED_BY_CLIENT)
+// until HTTPS-First balanced mode is off too.
 const CHROMIUM_LAUNCH_ARGS = [
-  `--disable-features=${[...PLAYWRIGHT_DISABLED_FEATURES, ...HTTPS_FIRST_FEATURES, 'CalculateNativeWinOcclusion'].join(',')}`,
+  `--disable-features=${[...PLAYWRIGHT_DISABLED_FEATURES, 'HttpsFirstBalancedMode', 'CalculateNativeWinOcclusion'].join(',')}`,
 ]
 
 // Passed via PLAYWRIGHT_MCP_CONFIG, not --config: the Config page rebuilds the
