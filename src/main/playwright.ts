@@ -38,7 +38,9 @@ export function isPlaywrightMcpCommand(command: string, args: string[]): boolean
 
 // Chrome 149 backgrounds the tab after a link-click navigation, stopping the
 // frames page.screenshot() waits for (EPMTIOOPS-20076; mirrors tooling).
-const CHROMIUM_LAUNCH_ARGS = ['--disable-features=CalculateNativeWinOcclusion']
+// Chrome 154+ HTTPS-First blocks public http:// sites (ERR_BLOCKED_BY_CLIENT):
+// https://security.googleblog.com/2025/10/https-by-default.html
+const CHROMIUM_LAUNCH_ARGS = ['--disable-features=CalculateNativeWinOcclusion,HttpsFirstBalancedMode']
 
 // Passed via PLAYWRIGHT_MCP_CONFIG, not --config: the Config page rebuilds the
 // arg list from the flags it knows and would drop it. A user's own config is
