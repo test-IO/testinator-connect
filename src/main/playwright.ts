@@ -38,7 +38,40 @@ export function isPlaywrightMcpCommand(command: string, args: string[]): boolean
 
 // Chrome 149 backgrounds the tab after a link-click navigation, stopping the
 // frames page.screenshot() waits for (EPMTIOOPS-20076; mirrors tooling).
-const CHROMIUM_LAUNCH_ARGS = ['--disable-features=CalculateNativeWinOcclusion']
+// Chrome honours only the last --disable-features, so ours replaces Playwright's
+// own list: repeat it (playwright-core chromiumSwitches) or http:// sites hit the
+// HTTPS-Upgrades interstitial Playwright can't see, giving blank screenshots.
+const PLAYWRIGHT_DISABLED_FEATURES = [
+  'AvoidUnnecessaryBeforeUnloadCheckSync',
+  'BoundaryEventDispatchTracksNodeRemoval',
+  'DestroyProfileOnBrowserClose',
+  'DialMediaRouteProvider',
+  'GlobalMediaControls',
+  'HttpsUpgrades',
+  'LensOverlay',
+  'MediaRouter',
+  'PaintHolding',
+  'ThirdPartyStoragePartitioning',
+  'Translate',
+  'AutoDeElevate',
+  'RenderDocument',
+  'OptimizationHints',
+  'msForceBrowserSignIn',
+  'msEdgeUpdateLaunchServicesPreferredVersion',
+]
+// Newer Chrome (158) still blocks http:// with HttpsUpgrades off (ERR_BLOCKED_BY_CLIENT)
+// until HTTPS-First mode is off too.
+const HTTPS_FIRST_FEATURES = [
+  'HttpsFirstBalancedMode',
+  'HttpsFirstBalancedModeAutoEnable',
+  'HttpsFirstModeV2ForEngagedSites',
+  'HttpsFirstModeV2ForTypicallySecureUsers',
+  'HttpsFirstModeIncognito',
+  'HttpsFirstModeV2',
+]
+const CHROMIUM_LAUNCH_ARGS = [
+  `--disable-features=${[...PLAYWRIGHT_DISABLED_FEATURES, ...HTTPS_FIRST_FEATURES, 'CalculateNativeWinOcclusion'].join(',')}`,
+]
 
 // Passed via PLAYWRIGHT_MCP_CONFIG, not --config: the Config page rebuilds the
 // arg list from the flags it knows and would drop it. A user's own config is
