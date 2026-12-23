@@ -3,6 +3,7 @@ import * as path from 'path'
 import * as fs from 'fs'
 import { isPlaywrightMcpCommand, resolvePlaywrightMcpCommand } from './playwright'
 import { isNpxCommand, resolveNpxCommand } from './npx'
+import { isRestrictedCuaCommand, resolveRestrictedCuaCommand } from './restricted-cua'
 
 function getUvPath(): string {
   const base = app.isPackaged
@@ -50,6 +51,10 @@ export function resolveCommand(
 
   if (isNpxCommand(command)) {
     return resolveNpxCommand(args)
+  }
+
+  if (isRestrictedCuaCommand(command)) {
+    return resolveRestrictedCuaCommand(args)
   }
 
   if (!PYTHON_COMMANDS.has(command)) {
