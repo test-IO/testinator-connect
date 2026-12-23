@@ -174,6 +174,9 @@ export async function readResourceStateless(
 export interface SerializedToolResult {
   isError: boolean
   content: ContentBlock[]
+  // The MCP result's structured output, when the server sent one (restricted-cua puts its window
+  // lists and refusal codes there). Downstream readers that only know {isError, content} skip it.
+  structuredContent?: Record<string, unknown>
 }
 
 // One content block as defined by the MCP spec. Type-discriminated
@@ -229,7 +232,7 @@ export async function openPersistentSession(conf: ServerConfig): Promise<LiveSes
 // `_serialize_tool_result` produces — `{isError, content: [block...]}`
 // — so both clients are interchangeable on the wire.
 export function serializeToolResult(
-  result: { isError?: boolean; content?: unknown[] } | undefined | null,
+  result: { isError?: boolean; content?: unknown[]; structuredContent?: unknown } | undefined | null,
 ): SerializedToolResult {
   const rawBlocks = Array.isArray(result?.content) ? result!.content : []
   const content: ContentBlock[] = rawBlocks.map((item) => {
@@ -255,8 +258,13 @@ export function serializeToolResult(
     return { type: 'text', text: String(item) }
   })
 
-  return {
+  const serialized: SerializedToolResult = {
     isError: Boolean(result?.isError),
     content,
   }
+  const structured = result?.structuredContent
+  if (structured && typeof structured === 'object' && !Array.isArray(structured)) {
+    serialized.structuredContent = structured as Record<string, unknown>
+  }
+  return serialized
 }

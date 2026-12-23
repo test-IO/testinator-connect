@@ -45,6 +45,7 @@ extraResources:
       - uv-macos-arm64
       - uv-macos-x64
       - uv-windows-x64.exe
+      - cua-driver-opentas.exe
 
 mac:
   icon: images/macos/icon.icns

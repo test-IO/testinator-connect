@@ -61,3 +61,5 @@ spec/fixtures/logo.png
 
 resources/*
 !resources/.gitkeep
+# TypeScript incremental build cache
+*.tsbuildinfo
